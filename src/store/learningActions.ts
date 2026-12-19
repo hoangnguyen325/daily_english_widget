@@ -1,4 +1,5 @@
 import { getServices, notifyDataMutated } from '@/services/container';
+import { attachWidgetSyncListener, syncWidgetSnapshot } from '@/shared/widgetSyncService';
 import { useDailySetStore } from '@/store/useDailySetStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useVocabularyStore } from '@/store/useVocabularyStore';
@@ -25,14 +26,20 @@ function patchAllStores(wordId: string, progress: WordProgress): void {
   useDailySetStore.getState().applyWordPatch(wordId, progress);
 }
 
-/** Initializes SQLite and hydrates all Zustand stores in parallel on app launch. */
+/** Initializes SQLite, hydrates Zustand stores, attaches widget sync, and pushes initial snapshot. */
 export async function bootstrapApp(date: string = formatLocalDate()): Promise<void> {
   await getServices();
+  attachWidgetSyncListener();
   await Promise.all([
     useSettingsStore.getState().loadSettings(),
     useVocabularyStore.getState().loadWords(),
     useDailySetStore.getState().loadToday(date),
   ]);
+  try {
+    await syncWidgetSnapshot({ date });
+  } catch (error: unknown) {
+    console.warn('[bootstrapApp] Initial widget sync skipped:', error);
+  }
 }
 
 export async function toggleWordLearned(
